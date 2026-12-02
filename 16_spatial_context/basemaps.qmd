@@ -29,6 +29,12 @@ Now that you have an API key for a maptiles service, it's time to get a basemap.
 
 ```{r}
 #| label: bbox 
+
+balt_sf <- justviz::tracts_sf |> 
+  dplyr::filter(county == "Baltimore city") |>
+  sf::st_transform(3857)
+
+balt_bbox <- sf::st_bbox(balt_sf)
  
 ```
 
@@ -41,14 +47,19 @@ maptypes <- basemaps::get_maptypes()
 names(maptypes)
 
 # see what styles are available for your service
-maptypes[["maptiler"]]
+maptypes[["carto"]]
 ```
 
 Then grab the basemap and save it as a `terra` object. Fill in the `map_token` argument with `Sys.getenv("NAME_OF_YOUR_TOKEN_ENVVAR")`.
 
 ```{r}
 #| label: fetch-basemap 
-basemap <- basemaps::basemap_terra() 
+basemap <- basemaps::basemap_terra(
+  balt_bbox,
+  map_service = "carto",
+  map_type = "light",
+  map_token = Sys.getenv("CARTO_API_KEY")
+) 
 
 ggplot() +
     tidyterra::geom_spatraster_rgb(data = basemap)
