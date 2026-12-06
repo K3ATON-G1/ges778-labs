@@ -20,6 +20,11 @@ library(sf)
 
 ```{r}
 #| label: bbox 
+
+bb <- rbind(
+  x = c(min = -76.621, max = -76.599),
+  y = c(min = 39.272, max = 39.291)
+)
 # do whatever you want to get an area to work with,
 # then get its bbox
 
@@ -27,7 +32,14 @@ library(sf)
 
 ```{r}
 #| label: asset-osm-data
- 
+
+finance <- osmdata::opq(bbox = bb) |>
+  osmdata::add_osm_feature(key = "amenity", value = "bank") |>
+  osmdata::osmdata_sf()
+
+finance$osm_polygons$name
+finance$osm_multipolygons$name
+finance$osm_points$name
 ```
 
 (Copied from OSM lab:) Here's a function I wrote to convert the type of bounding box returned by `osmdata::getbb` into a proper `sf` bounding box that you can use to filter or crop your shapes (for my map, I cropped things like roads that stretched outside the boundaries I wanted).
@@ -42,11 +54,75 @@ osm_bb_to_sf_bb <- function(bb, crs = 4269) {
     pts_sf <- sf::st_sfc(p1_sf, p2_sf, crs = crs)
     sf::st_bbox(pts_sf)
 }
+
+map_bbox <- osm_bb_to_sf_bb(bb, crs = 4326)
+print(map_bbox)
 ```
 
 
 ```{r}
 #| label: asset-map 
  
+#| label: asset-map
+
+map_bbox <- osm_bb_to_sf_bb(bb, crs = 4326)
+
+streets <- osmdata::opq(bbox = bb) |>
+  osmdata::add_osm_feature(key = "highway") |>
+  osmdata::osmdata_sf()
+
+water_bb <- bb
+water_bb[, "min"] <- water_bb[, "min"] - 0.03
+water_bb[, "max"] <- water_bb[, "max"] + 0.03
+
+water <- osmdata::opq(bbox = water_bb, timeout = 60) |>
+  osmdata::add_osm_feature(key = "natural", value = "water") |>
+  osmdata::osmdata_sf()
+
+asset_map <- ggplot()
+
+if (NROW(water$osm_polygons) > 0) {
+  asset_map <- asset_map +
+    geom_sf(data = water$osm_polygons, fill = "grey30", color = NA)
+}
+
+if (NROW(water$osm_multipolygons) > 0) {
+  asset_map <- asset_map +
+    geom_sf(data = water$osm_multipolygons, fill = "grey30", color = NA)
+}
+
+asset_map <- asset_map +
+  geom_sf(data = streets$osm_lines, color = "grey80", linewidth = 0.3)
+
+if (NROW(finance$osm_polygons) > 0) {
+  asset_map <- asset_map +
+    geom_sf(data = finance$osm_polygons, aes(color = "Bank"),
+            fill = "navy", show.legend = "point")
+}
+
+if (NROW(finance$osm_multipolygons) > 0) {
+  asset_map <- asset_map +
+    geom_sf(data = finance$osm_multipolygons, aes(color = "Bank"),
+            fill = "navy", show.legend = "point")
+}
+
+if (NROW(finance$osm_points) > 0) {
+  asset_map <- asset_map +
+    geom_sf(data = finance$osm_points, aes(color = "Bank"),
+            size = 2.5, show.legend = "point")
+}
+
+asset_map +
+  scale_color_manual(name = NULL, values = c("Bank" = "navy")) +
+  coord_sf(
+    xlim = map_bbox[c("xmin", "xmax")],
+    ylim = map_bbox[c("ymin", "ymax")],
+    expand = FALSE
+  ) +
+  labs(
+    title = "Bank locations around Federal Hill and the Inner Harbor",
+  ) +
+  theme_void() +
+  theme(legend.position = "bottom")
 ```
 
